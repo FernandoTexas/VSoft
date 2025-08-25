@@ -1,0 +1,56 @@
+services:
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    environment:
+      - ACCEPT_EULA=Y
+      - SA_PASSWORD=VSoftTasks@1
+    ports:
+      - "1433:1433"
+    healthcheck:            
+      test: ["CMD-SHELL", "bash -c '</dev/tcp/127.0.0.1/1433' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    environment:
+      RABBITMQ_DEFAULT_USER: guest
+      RABBITMQ_DEFAULT_PASS: guest
+    restart: unless-stopped
+
+  api:
+    build:
+      context: ./
+      dockerfile: Dockerfile
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - ConnectionStrings__Default=Server=sqlserver,1433;Database=VSoftTasks;User Id=sa;Password=VSoftTasks@1;TrustServerCertificate=True
+      - RabbitMq__HostName=rabbitmq
+      - RabbitMq__Queue=task-events
+      - Jwt__Key="nLh9p8uR5JpP6uFY4r1aT2zC0xYqVwZbLqEoT7fGxUw="
+      - Jwt__Issuer=VSoftTasks
+      - Jwt__Audience=VSoftTasksClient
+      - ASPNETCORE_URLS=http://+:8080
+    ports:
+      - "5000:8080"
+    depends_on:
+      sqlserver:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_started
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ./Web
+      dockerfile: Dockerfile
+    ports:      
+      - "4000:4000"
+    depends_on:
+      - api
+    restart: unless-stopped
